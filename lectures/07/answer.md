@@ -1,79 +1,75 @@
-# 第7回 解答
+# Lecture 7 — Deployment and Scaling
 
-## 演習
+## Basic exercise — Deploy the chat application
 
-<!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
+I deployed the `simplechat` application to AWS using Terraform. The deployment included the frontend, authentication, API, Lambda function, and logging resources.
 
-- STEP 3 の plan の最後の行：
-- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
+The application opened in the browser. I changed the temporary password and confirmed that the chatbot worked.
 
-```text
+## Implementation exercise — Limit the response length
 
-```
+I changed the Lambda's maximum output from 512 tokens to 64 tokens.
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
-- STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
+Terraform planned one in-place Lambda update:
 
 ```text
-
+Plan: 0 to add, 1 to change, 0 to destroy.
 ```
 
-- 気づき・疑問：
+After applying the change, CloudWatch Logs showed:
 
-## 宿題
+- Output tokens: 64
+- Stop reason: `max_tokens`
 
-<!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
+The response was cut off because it reached the configured limit. I restored the limit to 512 tokens and applied the change. A later response ended with `end_turn`, confirming that it could finish.
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+This showed how the output token limit affects response length and how Terraform can update a Lambda function without replacing it.
 
-### 実装 の記録
+## Extension 1 — Call Gemini from the Lambda function
 
-<!-- 実装まで進んだら書きます。 -->
+I changed the chat application to use Google's Gemini API instead of Amazon Bedrock.
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+### Configuration and secret
 
-### 発展1 の記録
+The model is configured in `terraform.tfvars`:
 
-<!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
+```hcl
+model_id = "gemini-3.5-flash-lite"
+```
 
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+I stored the Gemini API key in AWS Secrets Manager. The key is not included in the source code or passed as a Lambda environment variable. Terraform looks up the secret's ARN and provides that ARN to the Lambda through `GEMINI_API_KEY_SECRET_ARN`.
 
-### 発展2 の記録
+The Lambda execution role has permission to call `secretsmanager:GetSecretValue` on that specific secret. The previous Bedrock invocation and shared-role permissions were removed from the role's policy.
 
-<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
+### Request flow
 
-- 2-1 判断の基準（Green を出す前に決めたもの）：
-- 2-1 Green の変更：
-- 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
-- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+1. API Gateway sends the chat request to the Lambda function.
+2. The Lambda retrieves the API key from Secrets Manager. It caches the key in memory for reuse by later requests handled by the same Lambda runtime environment.
+3. The Lambda converts the conversation history to Gemini's format: user messages use the `user` role, and assistant messages use the `model` role.
+4. The Lambda sends the request to Gemini's `generateContent` endpoint.
+5. The Lambda returns the generated text in the format expected by the existing frontend.
 
-## 片付け
+The application continues to store assistant messages internally with the `assistant` role. The conversion to `model` is only needed when building the request for Gemini.
 
-<!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
-     期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
+### Verification
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+I first tested the Gemini API directly and received a successful response. After applying the Terraform changes, I sent a message through the deployed chatbot and confirmed the response in CloudWatch Logs.
+
+The Gemini log showed:
+
+- Finish reason: `STOP`
+- Prompt tokens: 310
+- Candidate tokens: 134
+- Total tokens: 444
+
+This confirmed that the Lambda retrieved the secret, called Gemini, and received a complete response.
+
+## Cost notes
+
+The class notes estimate **US$4.80 per month** for Nova Lite at 20,000 questions, assuming 40 million input tokens and 10 million output tokens in total. This is an inference cost estimate only; it excludes AWS infrastructure and other services. Actual charges depend on token usage and the prices in effect when the service is used.
+
+The earlier CloudWatch example (9 input tokens and 91 output tokens) was one short request, not the class estimate's per-question assumption. Multiplying that single example by 20,000 would produce a different, much lower estimate and would not represent the assumptions used in the class notes.
+
+The Gemini test confirmed that the application works with the external API. Gemini charges depend on the account's current pricing and usage.
+
+
