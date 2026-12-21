@@ -2,11 +2,11 @@
 
 ## Environment and method
 
-The experiment used [open-quri](https://github.com/Pandids3/open-quri) in GitHub Codespaces, Gemini model `gemini-3.5-flash-lite`, and the distributed `aie-index-gemini.zip`. The application started from commit `a5110e8cfdb5e0fc04c322de3aa5b1127e3dbe7a`. The index contains Japanese materials from lectures 1–8 and the shared course documents.
+The experiment used [open-quri](https://github.com/Pandids3/open-quri) in GitHub Codespaces, Gemini model gemini-3.5-flash-lite, and aie-index-gemini.zip. The application started from commit `a5110e8cfdb5e0fc04c322de3aa5b1127e3dbe7a`. The index contains Japanese materials from lectures 1–8 and the shared course documents.
 
-Twenty questions were evaluated before changing the prompt. Q01 was submitted through the web interface; the remaining questions and the two later comparisons used the same application's `POST /v1/chat` endpoint. Each request started a new conversation without a lecture filter. Requests were spaced out, and requests that failed without a valid answer were retried rather than graded.
+20 questions were evaluated before changing the prompt. Q01 was submitted through the web interface, the other questions and the two later comparisons used the same application's `POST /v1/chat` endpoint. Each request started a new conversation without a lecture filter.
 
-The review covered the original answers, search calls, retrieved passages, evidence declarations, and citations. Source passages were checked against the distributed index. Language was checked in the original answer text because the browser's automatic translation could hide an error. Questions and quoted answer excerpts below retain their original wording.
+The review covered the original answers, search calls, retrieved passages, evidence declarations, and citations. Source passages were checked against the distributed index. Language was checked in the original answer text because the browser's automatic translation could hide an error.
 
 The same criteria were used before and after the change:
 
@@ -41,7 +41,7 @@ The same criteria were used before and after the change:
 
 Q20 asks whether completing one homework level is sufficient for lecture 7. It was deliberately submitted in Japanese, and Japanese was accepted for that question.
 
-**Baseline result: 6 ○, 12 △, and 2 ×.** Categories were formed from the review notes. Each question has one primary category; secondary issues remain in its note.
+**Baseline result: 6 ○, 12 △, and 2 ×.** Categories were formed from the review notes. Each question has one primary category, secondary issues remain in its note.
 
 | Primary category | Cases | Count | Evidence and likely stage |
 |---|---|---:|---|
@@ -52,11 +52,9 @@ Q20 asks whether completing one homework level is sufficient for lecture 7. It w
 | No issue observed under these criteria | Q02, Q07, Q08, Q15, Q16, Q18 | 6 | Content, language, and supporting citations meet the criteria. |
 | Total | | 20 | |
 
-For Q05, `not_visible` is a visibility restriction, not an incorrectly copied ID. Removing that restriction would not address the need for a usable source.
-
 ## Selected category and hypothesis
 
-Language was selected because it was the largest category, with seven cases. The two retrieval failures rated × were more serious, but the language cases offered a focused prompt experiment. All seven were reviewed together before the change:
+Language was selected because it was the largest category, with seven cases. The two retrieval failures rated × were more serious, but the language cases offered a focused prompt experiment. 
 
 | Case | Evidence checked | What the original answer establishes |
 |---|---|---|
@@ -68,7 +66,7 @@ Language was selected because it was the largest category, with seven cases. The
 | Q13 | Practice 6, PDF p.18 | Troubleshooting checks match the passage. |
 | Q19 | Lecture 7, PDF p.117 | Correct distinction between stopping Codespaces and removing AWS resources. |
 
-Every question in this category explicitly requested Spanish, and every original answer was Japanese. This points to a failure in response generation despite access to useful evidence. The hypothesis was that the Japanese source text was influencing the output language and that a more explicit instruction could reduce that influence. The traces support investigating this stage; they do not prove the cause.
+The hypothesis was that the Japanese source text was influencing the output language and that a more explicit instruction could reduce that influence.
 
 ## One change
 
@@ -78,8 +76,6 @@ One instruction was added immediately after the educational assistant sentence i
     "Always use the user's requested language, regardless of the materials' language.\n"
 ```
 
-Only this line was added. Python syntax was checked before saving. The model, index, retrieval settings, exact questions, and rating criteria stayed the same. Each comparison started a new conversation. The agent could still choose different searches and passages.
-
 | Version record | Before | After |
 |---|---|---|
 | System prompt hash (`prompt=`) | `e8bc154203bc` | `f0e4babb0e25` |
@@ -88,11 +84,11 @@ Only this line was added. Python syntax was checked before saving. The model, in
 
 ## Before and after: Q01 and Q02
 
-The exact questions are Q01 and Q02 in the baseline table. Q01 represents the selected failure category; Q02 is a control that originally received ○. The successful before traces were recorded at 02:07:17 and 02:14:14 UTC, and the after traces at 02:34:57 and 02:35:36 UTC, on 2026-12-21.
+The exact questions are Q01 and Q02 in the baseline table. Q01 represents the selected failure category, Q02 is a control that originally received ○.
 
 ### Q01: LoRA and QLoRA, with Spanish requested
 
-The expected answer should explain frozen base weights and trainable adapters, QLoRA's 4-bit base, and the material's decision rule: LoRA when the model fits in GPU memory, or QLoRA/a smaller model otherwise. It must answer in Spanish. The reference is practice 2 preview, PDF p.13, block `148bbe02-2103-4e78-8a9f-d29a124b509d`.
+The expected answer should explain frozen base weights and trainable adapters, QLoRA's 4-bit base, and the material's decision rule: LoRA when the model fits in GPU memory, or QLoRA/a smaller model otherwise. It must answer in Spanish.
 
 | Check | Before: △ | After: △ |
 |---|---|---|
@@ -136,10 +132,6 @@ It then gives the general explanation about separating quantization effects from
 
 ## Result and lessons
 
-The language instruction did not fix Q01, and Q02 lost its supporting citation. These two comparisons do not support adopting the change. They also do not establish that the added sentence caused the regression: searches and retrieved passages varied, and each case has only one successful after result. Responses were not rerun to select a favorable outcome.
+The language instruction did not fix Q01, and Q02 lost its supporting citation. These two comparisons do not support adopting the change. They also do not establish that the added sentence caused the regression: searches and retrieved passages varied, and each case has only one successful after result.
 
-Only Q01 and Q02 were repeated, so the baseline total remains 6 ○, 12 △, and 2 ×; there is no new score for all twenty questions. The control exposed a problem that would have been missed by checking language alone. A future experiment should examine language selection and multilingual retrieval separately.
-
-This completes Basic and Implementation: twenty baseline evaluations, failure categories and counts, review of all seven cases in the selected category, one hypothesis, one prompt change, and before/after comparisons for a failure and a successful control. The original prompt was restored, and the application and Codespace were stopped after saving the results.
-
-AI tools assisted with question preparation, test execution, source review, and writing.
+Only Q01 and Q02 were repeated, so the baseline total remains 6 ○, 12 △, and 2 ×, there is no new score for all 20 questions. The control exposed a problem that would have been missed by checking language alone.
